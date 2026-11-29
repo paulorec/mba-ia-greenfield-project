@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 2/13 completed
+**SIs:** 3/13 completed
 
 ### SI-03.1 — Infra: dependências, namespaces de configuração e variáveis de ambiente
 - **Status:** completed
@@ -19,9 +19,13 @@
   - Redis pinned to `redis:8-alpine`.
 
 ### SI-03.3 — StorageModule: clients S3 interno/público, multipart e URLs pré-assinadas
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 14 passing in `src/storage` (module compile, storage-keys, StorageService unit, StorageService integration against MinIO); env validation spec re-run green (11); `tsc` + eslint OK
+- **Observations:**
+  - **Plan vs reality:** MinIO rejects a lifecycle rule containing only `AbortIncompleteMultipartUpload` (`InvalidArgument`; it requires an `Expiration` action alongside, which would delete videos). With user approval, added `S3_APPLY_LIFECYCLE` (default `true` for AWS S3; `false` in `.env`/`.env.example` for MinIO) and `MINIO_API_STALE_UPLOADS_EXPIRY=24h` in `compose.yaml`; recorded as a Revision on `phase-03-videos/TD-12` (mirrored in `context.md`, `sources_mtime` refreshed in `context.md`/`validation.md`).
+  - Added `src/storage/storage.service.spec.ts` (unit) to cover the AWS S3 lifecycle branch, which cannot be exercised against MinIO — one extra test file beyond the SI's Tests table.
+  - Test helper `requestPresigned()` rewrites only the TCP destination to `minio:9000` and keeps the signed `Host` header, so URLs signed for `localhost:9000` validate from inside the container.
+  - The plan's own `sources_mtime` for the decisions doc is now older than the file (expected after a Revision); a future `/plan-build 03` would route to append-mode and pick it up.
 
 ### SI-03.4 — QueueModule: BullMQ + Redis e producer do job de processamento
 - **Status:** pending

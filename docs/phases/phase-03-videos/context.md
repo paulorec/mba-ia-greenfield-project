@@ -3,7 +3,7 @@ kind: phase
 name: phase-03-videos
 sources_mtime:
   docs/project-plan.md: "2026-11-21T17:53:43-03:00"
-  docs/decisions/technical-decisions-phase-03-videos.md: "2026-11-29T12:22:20-03:00"
+  docs/decisions/technical-decisions-phase-03-videos.md: "2026-11-29T20:16:38-03:00"
   docs/decisions/technical-decisions-openapi-docs-nestjs.md: "2026-11-29T10:52:20-03:00"
   docs/phases/phase-01-configuracao-base/context.md: "2026-11-29T10:52:20-03:00"
   docs/phases/phase-02-auth/context.md: "2026-11-29T10:52:20-03:00"
@@ -62,6 +62,7 @@ sources_mtime:
 | phase-03-videos/TD-10 | phase | Backend | Thumbnail Frame Selection and Format | decided | A (frame at 10% of duration with fast input seek, JPEG scaled to ≤1280px width) | — |
 | phase-03-videos/TD-11 | phase | Backend | Unique Public Video Identifier (URL) | decided | B (11-char base64url `public_id` from 8 random bytes, unique index + retry on collision) | — |
 | phase-03-videos/TD-12 | phase | Backend | Processing Failure Handling and Abandoned Uploads | decided | A (`attempts: 3` + exponential backoff, `UnrecoverableError` → `failed` with `failure_reason`, bucket lifecycle aborts incomplete multipart uploads) | — |
+| └─ Last revision: 2026-11-29 — The `AbortIncompleteMultipartUpload` lifecycle rule is applied only when `S3_APPLY_LIFECYCLE=true` (AWS S3, def… | | | | | | |
 | phase-03-videos/TD-13 | phase | Cross-layer | Streaming and Download Delivery | decided | A (`302` redirect to short-lived presigned GET URLs; storage serves Range/206; download with `Content-Disposition: attachment`) | — |
 | phase-03-videos/TD-14 | phase | Backend | Access Policy for Stream and Download in Phase 03 | decided | A (owner-only via JWT, and only when `status = ready`) | — |
 | phase-03-videos/TD-15 | phase | Backend | Test Strategy for Storage, Queue and Worker | decided | A (real Compose MinIO/Redis with test-scoped bucket and queue names, ffmpeg-generated fixtures) | — |
@@ -152,6 +153,9 @@ _Source files:_
 
 **Recommendation:** bounded retries with an explicit unrecoverable path give correct behavior for both transient and permanent failures using BullMQ's built-in options (TD-07), and the bucket lifecycle rule handles abandoned uploads without new scheduled infrastructure.
 **Libraries:** —
+
+**Revisions:**
+- 2026-11-29 — The `AbortIncompleteMultipartUpload` lifecycle rule is applied only when `S3_APPLY_LIFECYCLE=true` (AWS S3, default). MinIO rejects a rule containing only that action (`InvalidArgument`), so local development sets `S3_APPLY_LIFECYCLE=false` and relies on MinIO's native stale-upload expiry (`MINIO_API_STALE_UPLOADS_EXPIRY=24h` in `compose.yaml`). Rationale: found during /implement SI-03.3; user chose the config-flag approach.
 
 ### phase-03-videos/TD-13
 

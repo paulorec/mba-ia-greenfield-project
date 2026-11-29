@@ -399,6 +399,10 @@ _Subprojects in scope:_
 
 **Decision:** A (`attempts: 3` + exponential backoff, `UnrecoverableError` → `failed` with `failure_reason`, bucket lifecycle aborts incomplete multipart uploads)
 
+**Revisions:**
+
+- 2026-11-29 — The `AbortIncompleteMultipartUpload` lifecycle rule is applied only when `S3_APPLY_LIFECYCLE=true` (AWS S3, default). MinIO rejects a rule containing only that action (`InvalidArgument`, verified against `pgsty/minio:RELEASE.2026-08-04T00-00-00Z`), so local development sets `S3_APPLY_LIFECYCLE=false` and relies on MinIO's native stale-upload expiry (`MINIO_API_STALE_UPLOADS_EXPIRY=24h` in `compose.yaml`). Rationale: found during /implement SI-03.3; same Option A, storage-specific mechanism for abandoned uploads; user chose the config-flag approach over swallowing the MinIO error.
+
 ---
 
 ## TD-13: Streaming and Download Delivery

@@ -7,4 +7,7 @@ export default registerAs('storage', () => ({
   accessKey: process.env.S3_ACCESS_KEY ?? '',
   secretKey: process.env.S3_SECRET_KEY ?? '',
   bucket: process.env.S3_BUCKET || 'streamtube-videos',
+  // AWS S3 accepts the AbortIncompleteMultipartUpload-only lifecycle rule (TD-12);
+  // MinIO rejects it and cleans stale multipart uploads natively instead.
+  applyLifecycle: (process.env.S3_APPLY_LIFECYCLE ?? 'true') === 'true',
 }));

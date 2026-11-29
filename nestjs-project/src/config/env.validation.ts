@@ -27,6 +27,7 @@ export const envValidationSchema = Joi.object({
   S3_ACCESS_KEY: Joi.string().required(),
   S3_SECRET_KEY: Joi.string().required(),
   S3_BUCKET: Joi.string().default('streamtube-videos'),
+  S3_APPLY_LIFECYCLE: Joi.string().valid('true', 'false').default('true'),
   REDIS_HOST: Joi.string().default('redis'),
   REDIS_PORT: Joi.number().port().default(6379),
   QUEUE_PREFIX: Joi.string().default('bull'),
