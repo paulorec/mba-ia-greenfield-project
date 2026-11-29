@@ -171,7 +171,7 @@ Deliver video upload of files up to 10GB without impacting the API (direct-to-st
 ### SI-03.6 — Endpoint POST /videos/uploads (pré-cadastro do rascunho + abertura do multipart)
 
 **Route:** POST /videos/uploads
-**Test Specs:** _pending /plan-test-specs_
+**Test Specs:** see `nestjs-project/specs/videos-upload-initiate.plan.md`
 **Authorization:** Authenticated (vídeo criado no canal do próprio usuário)
 
 **Description:** Iniciar o upload direto ao storage: validar tamanho e tipo declarados, pré-cadastrar o vídeo como `draft` no canal do usuário e devolver as URLs pré-assinadas de cada parte, sem que nenhum byte do arquivo passe pela API.
@@ -208,7 +208,7 @@ Deliver video upload of files up to 10GB without impacting the API (direct-to-st
 ### SI-03.7 — Endpoints POST /videos/:id/uploads/complete e DELETE /videos/:id/uploads
 
 **Route:** POST /videos/:id/uploads/complete, DELETE /videos/:id/uploads
-**Test Specs:** _pending /plan-test-specs_
+**Test Specs:** see `nestjs-project/specs/videos-upload-complete-abort.plan.md`
 **Authorization:** Owner (non-owner → 404)
 
 **Description:** Fechar o ciclo do upload: concluir o multipart, conferir o objeto, mudar o vídeo de `draft` para `processing` e enfileirar o processamento automático — ou cancelar o upload abortando o multipart e removendo o rascunho.
@@ -308,7 +308,7 @@ Deliver video upload of files up to 10GB without impacting the API (direct-to-st
 ### SI-03.10 — Endpoint GET /videos/:publicId (URL única + status e metadados)
 
 **Route:** GET /videos/:publicId
-**Test Specs:** _pending /plan-test-specs_
+**Test Specs:** see `nestjs-project/specs/videos-get.plan.md`
 **Authorization:** Owner (non-owner → 404)
 
 **Description:** Expor o vídeo pela sua URL única baseada em `public_id`, devolvendo status de processamento, metadados extraídos e a URL do thumbnail, para que o dono acompanhe o ciclo `draft → processing → ready | failed`.
@@ -341,7 +341,7 @@ Deliver video upload of files up to 10GB without impacting the API (direct-to-st
 ### SI-03.11 — Endpoints GET /videos/:publicId/stream e GET /videos/:publicId/download
 
 **Route:** GET /videos/:publicId/stream, GET /videos/:publicId/download
-**Test Specs:** _pending /plan-test-specs_
+**Test Specs:** see `nestjs-project/specs/videos-playback.plan.md`
 **Authorization:** Owner, apenas `ready` (non-owner → 404; não pronto → 409)
 
 **Description:** Entregar reprodução por streaming e download redirecionando para URLs pré-assinadas de vida curta, para que o storage atenda `Range`/`206` diretamente e nenhum byte de vídeo passe pela API.
