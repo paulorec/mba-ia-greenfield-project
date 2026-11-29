@@ -81,6 +81,10 @@ Serviços disponíveis:
 | PostgreSQL | `localhost:5432` (db/user/senha: `streamtube`) |
 | Mailpit (UI de e-mails) | http://localhost:8025 |
 | Swagger (opcional) | http://localhost:3000/api/docs — habilite com `SWAGGER_ENABLED=true` |
+| MinIO (S3 API) | http://localhost:9000 — object storage de vídeos e thumbnails |
+| MinIO Console | http://localhost:9001 (usuário/senha: `S3_ACCESS_KEY` / `S3_SECRET_KEY` do `.env`) |
+| Redis (fila BullMQ) | `localhost:6379` |
+| Video worker | container `video-worker` (sem porta HTTP) — consome a fila `video-processing` |
 
 ### 2. Frontend (Next.js)
 

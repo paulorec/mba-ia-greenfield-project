@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 1/13 completed
+**SIs:** 2/13 completed
 
 ### SI-03.1 — Infra: dependências, namespaces de configuração e variáveis de ambiente
 - **Status:** completed
@@ -11,9 +11,12 @@
   - Installed versions: `@aws-sdk/client-s3@^3.1179.0`, `@aws-sdk/s3-request-presigner@^3.1179.0`, `bullmq@^6.7.10`, `@nestjs/bullmq@^12.0.2`; `npm install` reported pre-existing audit advisories (out of scope).
 
 ### SI-03.2 — Infra: MinIO, Redis e video-worker no Docker Compose
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** no tests (Infra) — ACs verified manually: all 6 services `running`, `minio`/`redis` `healthy`; `ffprobe`/`ffmpeg` 5.1.9 in `nestjs-api` and `video-worker`; `http://minio:9000/minio/health/live` → 200 and `redis:6379` → `PONG` from inside `nestjs-api`; MinIO console → 200 on host `:9001`
+- **Observations:**
+  - MinIO healthcheck uses `curl` (present in `pgsty/minio:RELEASE.2026-08-04T00-00-00Z`; the image has no `wget`).
+  - `MINIO_ROOT_USER`/`MINIO_ROOT_PASSWORD` are interpolated from `S3_ACCESS_KEY`/`S3_SECRET_KEY` in `.env` (Compose reads `.env` for interpolation), with defaults matching `.env.example`.
+  - Redis pinned to `redis:8-alpine`.
 
 ### SI-03.3 — StorageModule: clients S3 interno/público, multipart e URLs pré-assinadas
 - **Status:** pending
