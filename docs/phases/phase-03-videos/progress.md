@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 5/13 completed
+**SIs:** 6/13 completed
 
 ### SI-03.1 — Infra: dependências, namespaces de configuração e variáveis de ambiente
 - **Status:** completed
@@ -48,9 +48,13 @@
   - Pre-existing ESLint `no-unsafe-argument` warnings in `auth.service.spec.ts`, `channels.service.spec.ts` and `auth.service.integration-spec.ts` (not on lines changed here) — out of scope.
 
 ### SI-03.6 — Endpoint POST /videos/uploads (pré-cadastro do rascunho + abertura do multipart)
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 26 passing in `src/videos` + `channels.service.integration-spec.ts` (unit: initiate branches + `titleFromFileName`; integration: draft + MinIO multipart; `findByUserId`); 6 passing in spec-derived `test/videos-upload-initiate.e2e-spec.ts` (from `nestjs-project/specs/videos-upload-initiate.plan.md`)
+- **Observations:**
+  - Added `test/helpers/videos-e2e.ts` (boot AppModule like `main.ts` with test bucket/queue prefix; register → mark confirmed in DB → login, clearing throttler storage) — reused by the remaining video e2e specs.
+  - `videos.module.spec.ts` now follows the project's existing module-spec pattern (real `TypeOrmModule.forRoot` test data source) because `VideosModule` imports `ChannelsModule` and `StorageModule`.
+  - A user without a channel makes `initiate` throw a plain `Error` (500) — not reachable through the API, since registration always creates the channel; not in the Error Catalog.
+  - Pre-existing ESLint `no-unsafe-argument` warnings in `src/channels/channels.service.spec.ts` (untouched) — out of scope.
 
 ### SI-03.7 — Endpoints POST /videos/:id/uploads/complete e DELETE /videos/:id/uploads
 - **Status:** pending
