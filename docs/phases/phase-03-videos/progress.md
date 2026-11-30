@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 4/13 completed
+**SIs:** 5/13 completed
 
 ### SI-03.1 — Infra: dependências, namespaces de configuração e variáveis de ambiente
 - **Status:** completed
@@ -38,9 +38,14 @@
   - Fix loop used 3/3 attempts (ESM import → `queue.client` typing → missing `ioredis`).
 
 ### SI-03.5 — Entidade Video, migration e geração de `public_id`
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 11 passing (`video.entity.integration-spec.ts`, `public-id.util.spec.ts`, `videos.module.spec.ts`, `migrations.integration-spec.ts`), stable across 5 consecutive runs; full `npm test` green (179 tests, 32 suites) after the cross-file entity-array change
+- **Observations:**
+  - Migration `1796033474398-CreateVideos` generated via `migration:generate`; `migration:run` → `migration:revert` (removes table and `video_status` type) → `migration:run` verified on the dev DB.
+  - Adding the inverse `Channel.videos` relation required adding `Video` to the `ALL_ENTITIES` arrays of 10 existing test files (TypeORM fails to build `Channel` metadata otherwise) — mechanical change, no behavior change in those suites.
+  - `migrations.integration-spec.ts` dropped tables with parallel `DROP ... CASCADE` (`Promise.all`); with the FK-linked `videos` table this intermittently deadlocked and left the shared DB half-dropped. Replaced with a single `DROP TABLE IF EXISTS … CASCADE` statement.
+  - `bigint` (`size_bytes`) and `numeric` (`duration_seconds`) columns use value transformers so they are read back as `number`.
+  - Pre-existing ESLint `no-unsafe-argument` warnings in `auth.service.spec.ts`, `channels.service.spec.ts` and `auth.service.integration-spec.ts` (not on lines changed here) — out of scope.
 
 ### SI-03.6 — Endpoint POST /videos/uploads (pré-cadastro do rascunho + abertura do multipart)
 - **Status:** pending
