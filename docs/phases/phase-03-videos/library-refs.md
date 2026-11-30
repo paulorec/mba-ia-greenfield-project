@@ -13,7 +13,7 @@ libs:
     context7_id: "/taskforcesh/bullmq"
     fetched_at: "2026-11-29T15:22:47Z"
   "@nestjs/bullmq":
-    version: "^12.0.2"
+    version: "^11.0.5"
     context7_id: "/nestjs/bull"
     fetched_at: "2026-11-29T15:22:47Z"
 sources_mtime:
@@ -58,6 +58,8 @@ Used by: `phase-03-videos/TD-07`, `TD-08`, `TD-12`.
 - BullMQ 6 also ships a PostgreSQL backend (`createPostgresBackend`); **not used** — TD-07 chose the Redis backend.
 
 ### @nestjs/bullmq
+
+> **Version note (2026-11-30, /implement SI-03.4):** pinned to `^11.0.5` instead of `^12.0.2`. `@nestjs/bullmq@12` (and `@nestjs/bull-shared@12`) are ESM-only (`"type": "module"`), which Jest's CommonJS module loader in this project cannot `require`. `@nestjs/bullmq@11.0.5` is CommonJS, peers `@nestjs/common|core ^11` and accepts `bullmq ^6` — same API surface used below. In BullMQ 6 the `Queue` no longer exposes `queue.client`; use job APIs (`getJob`, `getJobs`) instead. BullMQ 6 also made `ioredis` an **optional peer dependency** — it must be installed explicitly (`ioredis@^5`), otherwise creating a `Queue` throws "BullMQ could not load the optional 'ioredis' package".
 
 Used by: `phase-03-videos/TD-07`, `TD-08`.
 

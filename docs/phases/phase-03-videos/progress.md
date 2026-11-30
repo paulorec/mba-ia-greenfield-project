@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 3/13 completed
+**SIs:** 4/13 completed
 
 ### SI-03.1 — Infra: dependências, namespaces de configuração e variáveis de ambiente
 - **Status:** completed
@@ -28,9 +28,14 @@
   - The plan's own `sources_mtime` for the decisions doc is now older than the file (expected after a Revision); a future `/plan-build 03` would route to append-mode and pick it up.
 
 ### SI-03.4 — QueueModule: BullMQ + Redis e producer do job de processamento
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 5 passing (`src/queue/queue.module.spec.ts`, `src/queue/video-processing.producer.integration-spec.ts` against Redis); `tsc` + eslint OK
+- **Observations:**
+  - **Version deviation:** `@nestjs/bullmq` pinned to `^11.0.5` (plan/library-refs said `^12.0.2`). v12 and its `@nestjs/bull-shared` are ESM-only and Jest's CommonJS loader cannot require them; v11.0.5 is CJS, peers Nest 11 and accepts `bullmq ^6`. `library-refs.md` updated with the note.
+  - BullMQ 6 made `ioredis` an optional peer dependency; added `ioredis@^5.11.1` as a direct dependency (not in the plan's install list).
+  - BullMQ 6 removed `queue.client`; the "test prefix only" assertion uses `getJob` on a second queue with the development prefix instead of raw Redis keys.
+  - `queue.module.spec.ts` (unit) overrides the queue provider with a stub so the compile test does no Redis I/O, per the `*.spec.ts` no-I/O rule.
+  - Fix loop used 3/3 attempts (ESM import → `queue.client` typing → missing `ioredis`).
 
 ### SI-03.5 — Entidade Video, migration e geração de `public_id`
 - **Status:** pending
