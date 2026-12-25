@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { ConfigType } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { FindOptionsWhere, Repository } from 'typeorm';
 import { ChannelsService } from '../channels/channels.service';
 import uploadConfig from '../config/upload.config';
 import { StorageService } from '../storage/storage.service';
@@ -30,7 +30,7 @@ export function attachmentDisposition(fileName: string): string {
   return `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`;
 }
 
-/** Reading videos by their unique public URL (phase-03-videos/TD-11, TD-14). */
+/** Owner-scoped video lookups and reading/playback by the unique public URL (TD-11, TD-14). */
 @Injectable()
 export class VideosService {
   constructor(
@@ -42,12 +42,23 @@ export class VideosService {
     private readonly limits: ConfigType<typeof uploadConfig>,
   ) {}
 
-  /** Non-owners get VIDEO_NOT_FOUND, never 403, so existence is not revealed (TD-14). */
+  async findOwnedById(userId: string, id: string): Promise<Video> {
+    return this.findOwned(userId, { id });
+  }
+
   async findOwnedByPublicId(userId: string, publicId: string): Promise<Video> {
+    return this.findOwned(userId, { public_id: publicId });
+  }
+
+  /** Non-owners get VIDEO_NOT_FOUND, never 403, so existence is not revealed (TD-14). */
+  private async findOwned(
+    userId: string,
+    where: FindOptionsWhere<Video>,
+  ): Promise<Video> {
     const channel = await this.channelsService.findByUserId(userId);
     const video = channel
       ? await this.videoRepository.findOneBy({
-          public_id: publicId,
+          ...where,
           channel_id: channel.id,
         })
       : null;

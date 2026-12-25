@@ -52,6 +52,45 @@ describe('VideosService', () => {
     service = moduleRef.get(VideosService);
   });
 
+  describe('owner-scoped lookups', () => {
+    it('should look a video up by id only inside the caller channel', async () => {
+      const found = await service.findOwnedById('user-1', 'video-1');
+
+      expect(found).toEqual(video());
+      expect(channels.findByUserId).toHaveBeenCalledWith('user-1');
+      expect(repository.findOneBy).toHaveBeenCalledWith({
+        id: 'video-1',
+        channel_id: 'channel-1',
+      });
+    });
+
+    it('should look a video up by public id only inside the caller channel', async () => {
+      await service.findOwnedByPublicId('user-1', 'kq3G7xZr0aQ');
+
+      expect(repository.findOneBy).toHaveBeenCalledWith({
+        public_id: 'kq3G7xZr0aQ',
+        channel_id: 'channel-1',
+      });
+    });
+
+    it('should throw VideoNotFoundException when the video is not in the caller channel', async () => {
+      repository.findOneBy.mockResolvedValue(null);
+
+      await expect(
+        service.findOwnedById('user-2', 'video-1'),
+      ).rejects.toBeInstanceOf(VideoNotFoundException);
+    });
+
+    it('should throw VideoNotFoundException without querying videos when the caller has no channel', async () => {
+      channels.findByUserId.mockResolvedValue(null);
+
+      await expect(
+        service.findOwnedById('user-1', 'video-1'),
+      ).rejects.toBeInstanceOf(VideoNotFoundException);
+      expect(repository.findOneBy).not.toHaveBeenCalled();
+    });
+  });
+
   describe('getPlaybackUrl', () => {
     it('should presign an inline stream URL on the public endpoint without Content-Disposition', async () => {
       const url = await service.getPlaybackUrl(

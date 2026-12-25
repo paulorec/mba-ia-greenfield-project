@@ -13,12 +13,12 @@ import { InitiateUploadDto } from './dto/initiate-upload.dto';
 import { InitiateUploadResponseDto } from './dto/initiate-upload-response.dto';
 import { Video, VideoStatus } from './entities/video.entity';
 import { generatePublicId } from './public-id.util';
+import { VideosService } from './videos.service';
 import {
   FileTooLargeException,
   InvalidVideoStateException,
   UnsupportedMediaTypeException,
   UploadIncompleteException,
-  VideoNotFoundException,
 } from './videos.exceptions';
 
 const PG_UNIQUE_VIOLATION = '23505';
@@ -52,6 +52,7 @@ export class VideoUploadsService {
     private readonly channelsService: ChannelsService,
     private readonly storage: StorageService,
     private readonly processingProducer: VideoProcessingProducer,
+    private readonly videosService: VideosService,
     @Inject(uploadConfig.KEY)
     private readonly limits: ConfigType<typeof uploadConfig>,
   ) {}
@@ -180,15 +181,9 @@ export class VideoUploadsService {
     });
   }
 
-  /** Non-owners get VIDEO_NOT_FOUND, never 403, so existence is not revealed (TD-14). */
+  /** Owner-scoped lookup (404 for non-owners) plus the upload-only `draft` requirement. */
   private async findOwnedDraft(userId: string, id: string): Promise<Video> {
-    const channel = await this.channelsService.findByUserId(userId);
-    const video = channel
-      ? await this.videoRepository.findOneBy({ id, channel_id: channel.id })
-      : null;
-    if (!video) {
-      throw new VideoNotFoundException();
-    }
+    const video = await this.videosService.findOwnedById(userId, id);
     if (video.status !== VideoStatus.DRAFT || !video.upload_id) {
       throw new InvalidVideoStateException();
     }

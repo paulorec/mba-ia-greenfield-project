@@ -10,6 +10,7 @@ import {
   titleFromFileName,
   VideoUploadsService,
 } from './video-uploads.service';
+import { VideosService } from './videos.service';
 import {
   FileTooLargeException,
   InvalidVideoStateException,
@@ -37,7 +38,6 @@ describe('VideoUploadsService', () => {
   const repository = {
     create: jest.fn((fields: Partial<Video>) => fields),
     save: jest.fn(),
-    findOneBy: jest.fn(),
     update: jest.fn(),
     delete: jest.fn(),
   };
@@ -52,6 +52,7 @@ describe('VideoUploadsService', () => {
     deleteObject: jest.fn(),
   };
   const producer = { enqueue: jest.fn() };
+  const videos = { findOwnedById: jest.fn() };
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -77,6 +78,7 @@ describe('VideoUploadsService', () => {
         { provide: ChannelsService, useValue: channels },
         { provide: StorageService, useValue: storage },
         { provide: VideoProcessingProducer, useValue: producer },
+        { provide: VideosService, useValue: videos },
         { provide: uploadConfig.KEY, useValue: limits },
       ],
     }).compile();
@@ -184,23 +186,20 @@ describe('VideoUploadsService', () => {
 
   describe('complete', () => {
     beforeEach(() => {
-      repository.findOneBy.mockResolvedValue(draft());
+      videos.findOwnedById.mockResolvedValue(draft());
       repository.update.mockResolvedValue({ affected: 1 });
       storage.listParts.mockResolvedValue(uploadedParts);
       storage.headObject.mockResolvedValue(150 * MIB);
     });
 
-    it('should look the video up only inside the caller channel', async () => {
+    it('should resolve the video through the owner-scoped VideosService lookup', async () => {
       await service.complete('user-1', 'video-1');
 
-      expect(repository.findOneBy).toHaveBeenCalledWith({
-        id: 'video-1',
-        channel_id: 'channel-1',
-      });
+      expect(videos.findOwnedById).toHaveBeenCalledWith('user-1', 'video-1');
     });
 
-    it('should throw VideoNotFoundException when the video is not in the caller channel', async () => {
-      repository.findOneBy.mockResolvedValue(null);
+    it('should propagate VideoNotFoundException from the owner lookup without touching storage', async () => {
+      videos.findOwnedById.mockRejectedValue(new VideoNotFoundException());
 
       await expect(
         service.complete('user-2', 'video-1'),
@@ -208,17 +207,8 @@ describe('VideoUploadsService', () => {
       expect(storage.listParts).not.toHaveBeenCalled();
     });
 
-    it('should throw VideoNotFoundException when the caller has no channel', async () => {
-      channels.findByUserId.mockResolvedValue(null);
-
-      await expect(
-        service.complete('user-1', 'video-1'),
-      ).rejects.toBeInstanceOf(VideoNotFoundException);
-      expect(repository.findOneBy).not.toHaveBeenCalled();
-    });
-
     it('should throw InvalidVideoStateException when the video is not a draft', async () => {
-      repository.findOneBy.mockResolvedValue(
+      videos.findOwnedById.mockResolvedValue(
         draft({ status: VideoStatus.PROCESSING, upload_id: null }),
       );
 
@@ -293,7 +283,7 @@ describe('VideoUploadsService', () => {
 
   describe('abort', () => {
     beforeEach(() => {
-      repository.findOneBy.mockResolvedValue(draft());
+      videos.findOwnedById.mockResolvedValue(draft());
     });
 
     it('should abort the multipart and delete the draft row', async () => {
@@ -309,8 +299,8 @@ describe('VideoUploadsService', () => {
       });
     });
 
-    it('should throw VideoNotFoundException when the video is not in the caller channel', async () => {
-      repository.findOneBy.mockResolvedValue(null);
+    it('should propagate VideoNotFoundException from the owner lookup without aborting', async () => {
+      videos.findOwnedById.mockRejectedValue(new VideoNotFoundException());
 
       await expect(service.abort('user-2', 'video-1')).rejects.toBeInstanceOf(
         VideoNotFoundException,
@@ -319,7 +309,7 @@ describe('VideoUploadsService', () => {
     });
 
     it('should throw InvalidVideoStateException when the video is not a draft', async () => {
-      repository.findOneBy.mockResolvedValue(
+      videos.findOwnedById.mockResolvedValue(
         draft({ status: VideoStatus.PROCESSING, upload_id: null }),
       );
 
