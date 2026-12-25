@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 7/13 completed
+**SIs:** 8/13 completed
 
 ### SI-03.1 — Infra: dependências, namespaces de configuração e variáveis de ambiente
 - **Status:** completed
@@ -66,9 +66,14 @@
   - The earlier "Jest did not exit" was a side effect of setup failing without `.env`; with a valid `.env` all suites exit cleanly without `--forceExit`.
 
 ### SI-03.8 — MediaModule: wrapper de ffprobe/ffmpeg (metadados e thumbnail)
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 11 passing in `src/media` (unit `run-process.spec.ts`; integration `media-probe.service.integration-spec.ts` and `thumbnail.service.integration-spec.ts` with real ffprobe/ffmpeg reading from MinIO via presigned URL); `tsc` + eslint OK
+- **Observations:**
+  - The timeout is a `runProcess` option, with each service's default as a constant (probe 60 s, thumbnail 120 s). The plan names no env key for it, so none was added.
+  - `MediaSourceUnreadableError` lives in `src/media/media.errors.ts`. It is a plain `Error`, not a `DomainException`, because the worker consumes it and it is never an HTTP response. The worker maps it to `failure_reason = SOURCE_UNREADABLE` in SI-03.9.
+  - Added a test helper `src/test/media-storage.ts`, not listed in the SI. It builds the Storage + Media testing module and uploads a fixture to get an internal presigned GET URL, so both integration specs read the source over HTTP, as AC #4 requires.
+  - `ffprobe`/`ffmpeg` are also run with `-v error`, so stderr only carries real errors.
+  - The thumbnail test uses a 1920×1080 fixture to prove the scale-down to 1280. It reads the JPEG width back with `MediaProbeService`.
 
 ### SI-03.9 — Video worker: entrypoint, WorkerModule e consumer `process-video`
 - **Status:** pending
