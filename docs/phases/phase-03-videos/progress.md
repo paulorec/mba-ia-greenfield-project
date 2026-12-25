@@ -1,6 +1,6 @@
 # phase-03-videos — Progress
 
-**Status:** in_progress
+**Status:** completed
 **SIs:** 13/13 completed
 
 ### SI-03.1 — Infra: dependências, namespaces de configuração e variáveis de ambiente
@@ -118,3 +118,11 @@
   - The testing guide's `artifacts/services.md` also said storage used a "local filesystem"/"local adapter" in two places outside the files named by the SI. Both lines were updated so the guide is consistent, which is what AC #4 requires.
   - The Storage and Queue sections of `references/external-systems.md` were rewritten around the real helpers: `useTestBucket`, `emptyBucket`, `requestPresigned`, `createVideoFixture`, `useTestQueuePrefix`, `obliterateQueue`, and the in-process worker pattern.
 
+
+## Final verification (2026-12-25)
+
+- `npm test`: 43 suites, 253 tests passing
+- `npm run test:e2e`: 8 suites, 78 tests passing
+- `npx tsc --noEmit`: exit 0
+- `npm run lint`: 0 errors. 40 `no-unsafe-argument` warnings, all in files older than Phase 03: `auth.service.spec.ts`, `auth.service.integration-spec.ts`, `channels.service.spec.ts`, `mail.service.integration-spec.ts`
+- `npm run build`: exit 0
