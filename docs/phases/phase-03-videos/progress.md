@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 8/13 completed
+**SIs:** 9/13 completed
 
 ### SI-03.1 — Infra: dependências, namespaces de configuração e variáveis de ambiente
 - **Status:** completed
@@ -76,9 +76,15 @@
   - The thumbnail test uses a 1920×1080 fixture to prove the scale-down to 1280. It reads the JPEG width back with `MediaProbeService`.
 
 ### SI-03.9 — Video worker: entrypoint, WorkerModule e consumer `process-video`
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 19 passing in `src/worker` (unit `video-processing.consumer.spec.ts`, `worker.module.spec.ts`; integration `video-processing.consumer.integration-spec.ts` with an in-process worker against DB + MinIO + Redis + ffmpeg); `tsc` + eslint OK. AC #1 verified manually: after `docker compose up -d video-worker` the container runs `npm run worker:dev`, logs "Video worker consuming video-processing", exposes no ports, and holds a blocking `bzpopmin` on `bull:video-processing` in Redis.
+- **Observations:**
+  - **Plan vs reality:** `worker:dev` uses its own `tsconfig.worker.json` with `outDir: dist-worker`, also added to `.gitignore`. Both containers share the bind mount and `nest-cli.json` has `deleteOutDir: true`, so sharing `dist/` would let one container's watch build delete the other's output. `tsconfig.worker.json` must exclude `dist-worker`, or `tsc` treats its own `.d.ts` output as input (TS5055). `worker:start` still runs `node dist/worker`, the production build from `nest build`, as the plan says.
+  - The AC #5 retry test enqueues directly with the same job contract and a short `fixed` backoff (50 ms) instead of the producer's 5 s exponential backoff, to keep the suite fast. Storage being unavailable is simulated with `jest.spyOn(storage, 'presignGetObject')`. The unit spec covers the "failed only on the last attempt" decision.
+  - An ffmpeg **timeout** during thumbnail extraction stays retryable. Only a non-zero exit becomes `THUMBNAIL_FAILED`, because a timeout may come from slow storage.
+  - `WorkerModule` lists its TypeORM entities explicitly (`User`, `Channel`, `RefreshToken`, `VerificationToken`, `Video`) instead of `autoLoadEntities`, since `Video`'s relations need that metadata and the worker has no feature modules for it.
+  - Failure codes live in `src/worker/processing-failure-reason.ts` (`ProcessingFailureReason` enum).
+  - The re-delivery idempotency test uses a distinct jobId to get past de-duplication, then asserts that `updated_at`, `processed_at` and the thumbnail ETag are unchanged.
 
 ### SI-03.10 — Endpoint GET /videos/:publicId (URL única + status e metadados)
 - **Status:** pending

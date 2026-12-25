@@ -23,6 +23,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.dev
+    # Own outDir (dist-worker) so its watch build never clobbers the API's dist/.
+    command: npm run worker:dev
     volumes:
       - .:/home/node/app
     depends_on:
