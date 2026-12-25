@@ -10,9 +10,9 @@ More info in the project overview: [docs/project-plan.md](docs/project-plan.md)
 
 This is a monorepo with two main areas:
 
-- `nestjs-project/` — Backend API (NestJS 11, TypeScript, Express). Contains modules for users, channels, videos, comments, etc.
+- `nestjs-project/` — Backend API (NestJS 11, TypeScript, Express). Modules: `auth`, `users`, `channels`, `mail`, `videos`, `storage`, `queue`, `media`, `worker` (plus `common`, `config`, `database`, `swagger`). The video worker runs from the same codebase (`src/worker.ts`).
 - `docs/` — Project documentation, architecture diagrams, and planning.
-- `next-frontend/` (Next.js) — not yet initialized
+- `next-frontend/` — Frontend (Next.js 16, App Router, BFF via Route Handlers in `app/api/**`). Implements Phases 01–02 (auth screens); no video UI yet.
 
 ## Architecture (C4 Container Diagram)
 
