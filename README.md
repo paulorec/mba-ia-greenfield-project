@@ -42,12 +42,12 @@ Contém os fundamentos visuais do StreamTube — tokens (cores, tipografia, espa
 O projeto é um monorepo baseado em containers Docker. Cada subprojeto sobe sua própria stack via `docker compose`.
 
 - **Frontend** (Next.js 16, App Router + React Server Components) — interface da plataforma. Segue o **modelo BFF**: o navegador nunca chama a API NestJS diretamente; todo tráfego passa por Route Handlers same-origin em `app/api/**`, que fazem proxy server-side para a API.
-- **API** (NestJS 11) — regras de negócio, autenticação (JWT + refresh token rotation), envio de e-mails e acesso ao banco.
-- **Database** (PostgreSQL 17) — usuários, canais e tokens de autenticação.
+- **API** (NestJS 11) — regras de negócio, autenticação (JWT + refresh token rotation), envio de e-mails, acesso ao banco, URLs pré-assinadas de upload/playback e publicação de jobs na fila.
+- **Database** (PostgreSQL 17) — usuários, canais, tokens de autenticação e vídeos.
 - **Email Service** (Mailpit) — captura os e-mails transacionais (confirmação de conta e recuperação de senha) em uma UI local.
-- **Video Worker** (FFmpeg) — processamento de vídeos *(planejado — Fase 03)*.
-- **Object Storage** (S3/MinIO) — arquivos de vídeo e thumbnails *(planejado — Fase 03)*.
-- **Message Queue** — fila de processamento de vídeos *(planejado — Fase 03)*.
+- **Video Worker** (FFmpeg) — container `video-worker` (mesmo código da API, entrypoint `src/worker.ts`) que consome a fila, extrai duração/metadados com `ffprobe` e gera o thumbnail com `ffmpeg`.
+- **Object Storage** (MinIO, API S3) — arquivos de vídeo e thumbnails; o cliente envia o vídeo direto ao storage (multipart pré-assinado), sem passar pela API.
+- **Message Queue** (BullMQ + Redis) — fila `video-processing` com o job `process-video`.
 
 O diagrama de arquitetura completo (C4) está em `docs/diagrams/software-arch.mermaid`.
 
@@ -55,12 +55,12 @@ O diagrama de arquitetura completo (C4) está em `docs/diagrams/software-arch.me
 
 Os dois subprojetos têm stacks Docker **separadas**. Suba primeiro o backend, rode as migrations e depois o frontend.
 
-### 1. Backend (NestJS + PostgreSQL + Mailpit)
+### 1. Backend (NestJS + PostgreSQL + Mailpit + MinIO + Redis + video worker)
 
 ```bash
 cd nestjs-project
 
-# Sobe API, banco e Mailpit
+# Sobe API, banco, Mailpit, MinIO, Redis e o video-worker
 docker compose up -d
 
 # Instala dependências (apenas na primeira vez)
@@ -114,7 +114,7 @@ docker compose exec nestjs-api npm run test:e2e       # end-to-end (HTTP via sup
 docker compose exec nestjs-api npm run test:cov       # cobertura
 ```
 
-Sufixos: `*.spec.ts` (unitário), `*.integration-spec.ts` (integração com banco real), `*.e2e-spec.ts` (end-to-end). Testes de integração/e2e rodam com `--runInBand`.
+Sufixos: `*.spec.ts` (unitário), `*.integration-spec.ts` (integração com banco, MinIO e Redis reais — bucket `streamtube-videos-test` e prefixo de fila `bull-test`), `*.e2e-spec.ts` (end-to-end). Testes de integração/e2e rodam com `--runInBand`.
 
 ### Frontend (Vitest + Playwright)
 
@@ -128,7 +128,7 @@ Sufixos: `*.test.ts(x)` (unitário), `*.integration.test.ts(x)` (Route Handlers 
 
 ## ✅ Funcionalidades implementadas
 
-**Fase 01 — Configuração base** e **Fase 02 — Autenticação** estão concluídas (backend + frontend).
+**Fase 01 — Configuração base** e **Fase 02 — Autenticação** estão concluídas (backend + frontend). **Fase 03 — Upload e Processamento de Vídeos** está concluída (backend; a interface de vídeo não faz parte do escopo da fase).
 
 ### Autenticação (Fase 02)
 
@@ -155,16 +155,33 @@ Telas e Route Handlers BFF (`next-frontend`):
 
 Segurança: senhas com **Argon2**, **JWT** com `JwtAuthGuard` global (opt-out via `@Public()`), **rotação de refresh token** com detecção de reuso, **rate limiting** (`ThrottlerGuard`) nos endpoints de auth, e sessão no navegador via **iron-session** (cookies HTTP-only).
 
+### Vídeos (Fase 03)
+
+Upload de até **10 GB** direto ao storage, processamento automático em fila, thumbnail, URL única, streaming e download. Todos os endpoints exigem autenticação e respondem só ao dono do vídeo (outro usuário recebe `404 VIDEO_NOT_FOUND`).
+
+| Método & Rota | Descrição |
+|---------------|-----------|
+| `POST /videos/uploads` | Pré-cadastra o vídeo como rascunho (`draft`) e abre o upload multipart; retorna uma URL pré-assinada por parte |
+| `POST /videos/{id}/uploads/complete` | Conclui o multipart, confere o tamanho, muda para `processing` e enfileira o processamento (`202`) |
+| `DELETE /videos/{id}/uploads` | Cancela o upload em andamento e remove o rascunho (`204`) |
+| `GET /videos/{publicId}` | URL única do vídeo: status, metadados (duração, dimensões, codecs) e URL do thumbnail |
+| `GET /videos/{publicId}/stream` | `302` para URL pré-assinada; o storage atende `Range` com `206 Partial Content` |
+| `GET /videos/{publicId}/download` | `302` para URL pré-assinada com `Content-Disposition: attachment` e o nome original |
+
+Ciclo de status: `draft → processing → ready | failed` (com `failure_reason`: `SOURCE_UNREADABLE`, `THUMBNAIL_FAILED` ou `PROCESSING_FAILED`). Decisões técnicas em `docs/decisions/technical-decisions-phase-03-videos.md` e plano em `docs/phases/phase-03-videos/`.
+
 ## 🛠️ Estrutura do Projeto
 
 ```
 green-field-ia-project/
 ├── docs/
 │   ├── project-plan.md                  # Planejamento geral do projeto
+│   ├── decisions/                       # Decisões técnicas (research) por fase/tarefa
 │   ├── phases/                          # Planos e implementação por fase
 │   │   ├── phase-01-configuracao-base/
 │   │   ├── phase-02-auth/               # Auth (backend)
-│   │   └── phase-02-auth-frontend/      # Auth (frontend)
+│   │   ├── phase-02-auth-frontend/      # Auth (frontend)
+│   │   └── phase-03-videos/             # Upload e processamento de vídeos (backend)
 │   └── diagrams/
 │       └── software-arch.mermaid        # Diagrama de arquitetura (C4)
 ├── nestjs-project/                      # Backend API (NestJS 11)
@@ -174,10 +191,16 @@ green-field-ia-project/
 │   │   ├── channels/                    # Canal 1:1 por usuário (nickname do e-mail)
 │   │   ├── mail/                        # Envio de e-mails (templates Handlebars)
 │   │   ├── common/                      # Filtros, pipes e exceptions de domínio
+│   │   ├── videos/                      # Upload, status, streaming e download de vídeos
+│   │   ├── storage/                     # Acesso S3/MinIO e URLs pré-assinadas
+│   │   ├── queue/                       # Fila BullMQ (video-processing) e producer
+│   │   ├── media/                       # Wrapper de ffprobe/ffmpeg
+│   │   ├── worker/                      # WorkerModule + consumer process-video
+│   │   ├── worker.ts                    # Entrypoint do video-worker
 │   │   ├── config/                      # Configs namespaced (Joi)
 │   │   └── database/                    # data-source, migrations e seeds
 │   ├── test/                            # Testes e2e
-│   ├── compose.yaml                     # Docker Compose (API + PostgreSQL + Mailpit)
+│   ├── compose.yaml                     # Docker Compose (API + PostgreSQL + Mailpit + MinIO + Redis + video-worker)
 │   └── Dockerfile.dev
 ├── next-frontend/                       # Frontend (Next.js 16, App Router)
 │   ├── app/                             # Rotas, layouts, páginas e Route Handlers BFF
@@ -189,7 +212,7 @@ green-field-ia-project/
 │   └── Dockerfile.dev
 ├── CLAUDE.md                            # Instruções para IA
 ├── FC Tube.fig                          # Design system do projeto (Figma)
-├── whiteboard.png                       # Quadro branco do projeto
+├── whiteboard.svg                       # Quadro branco do projeto
 └── README.md
 ```
 
@@ -199,7 +222,7 @@ green-field-ia-project/
 |------|-----------|--------|
 | **01** | Configuração Base do Projeto | ✅ Concluída |
 | **02** | Cadastro, Login e Gerenciamento de Conta | ✅ Concluída |
-| **03** | Upload e Processamento de Vídeos | ⏳ Planejada |
+| **03** | Upload e Processamento de Vídeos | ✅ Concluída (backend) |
 | **04** | Gerenciamento de Vídeos e Canal | ⏳ Planejada |
 | **05** | Página de Visualização do Vídeo | ⏳ Planejada |
 | **06** | Interações Sociais (Likes, Comentários, Inscrições) | ⏳ Planejada |
