@@ -37,89 +37,61 @@ How each external system is handled in tests. These strategies were confirmed wi
 
 ---
 
-## Object Storage — Local Filesystem
+## Object Storage — Real (Docker MinIO)
 
-**Strategy:** Local filesystem storage in development and tests. S3 in production.
+**Strategy:** Real S3-compatible storage via the Compose `minio` service, accessed through `StorageService` (`@aws-sdk/client-s3`). No local-filesystem adapter and no S3 mocks in integration/e2e tests (phase-03-videos/TD-15).
 
-**Approach:**
-- The storage layer should use an abstraction (e.g., `StorageService` interface) that allows switching between local filesystem and S3
-- In tests, use the local filesystem adapter — no mocking needed
-- Use a temporary directory for test uploads: `os.tmpdir()` or a dedicated `test-uploads/` directory
-- Clean up test files in `afterAll`
+**Test isolation (helpers in `src/test/storage.ts`):**
+- `useTestBucket()` — sets `S3_BUCKET=streamtube-videos-test`. Call it **before** `Test.createTestingModule()` (config factories read `process.env` at module creation). Never touch the development bucket.
+- `await moduleRef.init()` — runs `StorageService.onModuleInit` → `ensureBucket()` (creates the test bucket if missing).
+- `emptyBucket(s3)` — aborts in-progress multipart uploads and deletes every object in the test bucket; call it in `beforeEach` and `afterAll`.
+- `createTestS3Client()` — raw S3 client (internal endpoint) for assertions such as `HeadObjectCommand` / `ListPartsCommand`; `s3.destroy()` in `afterAll`.
+- `requestPresigned(url, { method, body, headers })` — performs a request against a presigned URL from inside the container: URLs signed for the public endpoint (`localhost:9000`) are not reachable from the container, so the TCP destination is rewritten to `minio:9000` while the signed `Host` header is kept (signature stays valid).
 
 **Setup pattern:**
 ```typescript
-// In test module setup
-{
-  provide: 'STORAGE_CONFIG',
-  useValue: {
-    driver: 'local',
-    basePath: path.join(os.tmpdir(), 'streamtube-test-uploads'),
-  },
-}
-```
+beforeAll(async () => {
+  useTestBucket();
+  s3 = createTestS3Client();
+  moduleRef = await Test.createTestingModule({
+    imports: [
+      ConfigModule.forRoot({ isGlobal: true, load: [storageConfig] }),
+      StorageModule,
+    ],
+  }).compile();
+  await moduleRef.init(); // ensureBucket
+});
 
-**Integration test:**
-```typescript
-import * as fs from 'fs';
-import * as path from 'path';
-import * as os from 'os';
-
-describe('StorageService (integration)', () => {
-  const testDir = path.join(os.tmpdir(), 'streamtube-test-uploads');
-
-  afterAll(() => {
-    fs.rmSync(testDir, { recursive: true, force: true });
-  });
-
-  it('should upload and retrieve a file', async () => {
-    const buffer = Buffer.from('test content');
-    const key = await storageService.upload(buffer, 'test.txt');
-
-    const retrieved = await storageService.get(key);
-    expect(retrieved.toString()).toBe('test content');
-  });
+beforeEach(() => emptyBucket(s3));
+afterAll(async () => {
+  await emptyBucket(s3);
+  s3.destroy();
+  await moduleRef.close();
 });
 ```
+
+**What to assert:** objects at the expected keys (`HeadObject` size / content type), multipart state (`ListParts` → `NoSuchUpload` after an abort), and that presigned URLs really work (`PUT` a part, `Range` → `206`, `Content-Disposition` on download) via `requestPresigned`.
+
+**Media fixtures:** generate videos at test time with `createVideoFixture()` (`src/test/video-fixture.ts`, ffmpeg lavfi sources; `videoBitrate` for multi-part sizes) — never commit binary fixtures.
+
+**Unit specs (`*.spec.ts`):** no MinIO — mock `StorageService` with `useValue`. MinIO-only gaps (e.g. the AWS lifecycle branch MinIO rejects) are covered with unit tests over a mocked S3 client.
 
 ---
 
-## Message Queue — Real (Docker)
+## Message Queue — Real (Docker Redis + BullMQ)
 
-**Strategy:** Real message broker in Docker. The specific technology is TBD per the architecture diagram (likely BullMQ with Redis or RabbitMQ).
+**Strategy:** Real BullMQ queue on the Compose `redis` service, registered by `QueueModule` (`BullModule.forRootAsync` + `registerQueue({ name: 'video-processing' })`).
 
-**When the queue technology is chosen, configure:**
-- A queue broker service in `compose.yaml` (e.g., Redis for BullMQ, RabbitMQ for AMQP)
-- Test isolation: use dedicated test queues or clean queues between tests
-- For publisher tests: assert the job is enqueued with correct data
-- For consumer tests: submit a job and assert the processing outcome
+**Test isolation (helpers in `src/test/queue.ts`):**
+- `useTestQueuePrefix()` — sets `QUEUE_PREFIX=bull-test`. Call it **before** creating the testing module. The `video-worker` container consumes the development prefix (`bull`), so it never picks up test jobs.
+- `obliterateQueue(queue)` — removes the queue and all its jobs; refuses to run on any prefix other than `bull-test`. Call it in `beforeEach` and `afterAll`.
+- Get the queue with `moduleRef.get<Queue>(getQueueToken('video-processing'))`.
 
-**Setup pattern (BullMQ example):**
-```typescript
-// In test module
-BullModule.forRoot({
-  connection: {
-    host: process.env.REDIS_HOST ?? 'localhost',
-    port: Number(process.env.REDIS_PORT ?? 6379),
-  },
-}),
-BullModule.registerQueue({ name: 'video-processing' }),
-```
+**Producer tests:** assert the enqueued job — `await queue.getJobs(['waiting', 'prioritized', 'delayed'])` → name `process-video`, `data` = `{ videoId }`, `id` = `videoId` (de-duplication).
 
-```typescript
-describe('VideoService (integration - queue)', () => {
-  it('should enqueue a processing job on upload', async () => {
-    await videoService.upload(videoData);
+**Consumer tests:** run the worker **in-process** — add `VideoProcessingConsumer` to the testing module (or `NestFactory.createApplicationContext(WorkerModule)` in e2e) and `await moduleRef.init()` to register the BullMQ worker; enqueue a job and poll the DB (or `GET /videos/:publicId`) until the status settles. For retry scenarios, enqueue directly with the same job contract and a short `fixed` backoff to keep the suite fast.
 
-    const queue = module.get<Queue>(getQueueToken('video-processing'));
-    const jobs = await queue.getJobs(['waiting']);
-    expect(jobs).toHaveLength(1);
-    expect(jobs[0].data).toEqual(
-      expect.objectContaining({ videoId: expect.any(String) }),
-    );
-  });
-});
-```
+**Unit specs (`*.spec.ts`):** no Redis — override the queue provider: `.overrideProvider(getQueueToken('video-processing')).useValue({ add: jest.fn() })` (module compile tests) or mock `VideoProcessingProducer`.
 
 ---
 
