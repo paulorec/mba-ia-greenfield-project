@@ -5,15 +5,20 @@ import { randomUUID } from 'node:crypto';
 import { QueryFailedError, Repository } from 'typeorm';
 import { ChannelsService } from '../channels/channels.service';
 import uploadConfig from '../config/upload.config';
+import { VideoProcessingProducer } from '../queue/video-processing.producer';
 import { StorageService } from '../storage/storage.service';
 import { sourceKey } from '../storage/storage-keys';
+import { CompleteUploadResponseDto } from './dto/complete-upload-response.dto';
 import { InitiateUploadDto } from './dto/initiate-upload.dto';
 import { InitiateUploadResponseDto } from './dto/initiate-upload-response.dto';
 import { Video, VideoStatus } from './entities/video.entity';
 import { generatePublicId } from './public-id.util';
 import {
   FileTooLargeException,
+  InvalidVideoStateException,
   UnsupportedMediaTypeException,
+  UploadIncompleteException,
+  VideoNotFoundException,
 } from './videos.exceptions';
 
 const PG_UNIQUE_VIOLATION = '23505';
@@ -46,6 +51,7 @@ export class VideoUploadsService {
     private readonly videoRepository: Repository<Video>,
     private readonly channelsService: ChannelsService,
     private readonly storage: StorageService,
+    private readonly processingProducer: VideoProcessingProducer,
     @Inject(uploadConfig.KEY)
     private readonly limits: ConfigType<typeof uploadConfig>,
   ) {}
@@ -111,6 +117,82 @@ export class VideoUploadsService {
         Date.now() + this.limits.urlTtlSeconds * 1000,
       ).toISOString(),
     };
+  }
+
+  /**
+   * Closes the multipart upload, checks the object against the declared size,
+   * moves the video draft → processing and only then enqueues processing (TD-04, TD-05, TD-06).
+   */
+  async complete(
+    userId: string,
+    id: string,
+  ): Promise<CompleteUploadResponseDto> {
+    const video = await this.findOwnedDraft(userId, id);
+    const uploadId = video.upload_id as string;
+
+    const parts = await this.storage.listParts(video.source_key, uploadId);
+    if (parts.length === 0) {
+      await this.storage.abortMultipartUpload(video.source_key, uploadId);
+      await this.videoRepository.delete({ id: video.id });
+      throw new UploadIncompleteException();
+    }
+
+    await this.storage.completeMultipartUpload(
+      video.source_key,
+      uploadId,
+      parts,
+    );
+    const size = await this.storage.headObject(video.source_key);
+    if (size !== video.size_bytes) {
+      await this.storage.deleteObject(video.source_key);
+      await this.videoRepository.delete({ id: video.id });
+      throw new UploadIncompleteException();
+    }
+
+    const result = await this.videoRepository.update(
+      { id: video.id, status: VideoStatus.DRAFT },
+      { status: VideoStatus.PROCESSING, upload_id: null },
+    );
+    if (!result.affected) {
+      throw new InvalidVideoStateException();
+    }
+
+    await this.processingProducer.enqueue(video.id);
+
+    return {
+      videoId: video.id,
+      publicId: video.public_id,
+      status: VideoStatus.PROCESSING,
+    };
+  }
+
+  /** Cancels an in-progress upload: aborts the multipart and removes the draft (TD-03). */
+  async abort(userId: string, id: string): Promise<void> {
+    const video = await this.findOwnedDraft(userId, id);
+
+    await this.storage.abortMultipartUpload(
+      video.source_key,
+      video.upload_id as string,
+    );
+    await this.videoRepository.delete({
+      id: video.id,
+      status: VideoStatus.DRAFT,
+    });
+  }
+
+  /** Non-owners get VIDEO_NOT_FOUND, never 403, so existence is not revealed (TD-14). */
+  private async findOwnedDraft(userId: string, id: string): Promise<Video> {
+    const channel = await this.channelsService.findByUserId(userId);
+    const video = channel
+      ? await this.videoRepository.findOneBy({ id, channel_id: channel.id })
+      : null;
+    if (!video) {
+      throw new VideoNotFoundException();
+    }
+    if (video.status !== VideoStatus.DRAFT || !video.upload_id) {
+      throw new InvalidVideoStateException();
+    }
+    return video;
   }
 
   private async saveDraftWithUniquePublicId(

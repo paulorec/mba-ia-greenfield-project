@@ -1,7 +1,17 @@
-import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Post,
+} from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiOperation,
+  ApiParam,
   ApiResponse,
   ApiTags,
   getSchemaPath,
@@ -9,6 +19,7 @@ import {
 import type { JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { ApiErrorEnvelope } from '../common/openapi/api-error-envelope.dto';
+import { CompleteUploadResponseDto } from './dto/complete-upload-response.dto';
 import { InitiateUploadDto } from './dto/initiate-upload.dto';
 import { InitiateUploadResponseDto } from './dto/initiate-upload-response.dto';
 import { VideoUploadsService } from './video-uploads.service';
@@ -58,5 +69,89 @@ export class VideosController {
     @Body() dto: InitiateUploadDto,
   ): Promise<InitiateUploadResponseDto> {
     return this.videoUploadsService.initiate(user.sub, dto);
+  }
+
+  @Post(':id/uploads/complete')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @ApiOperation({
+    summary: 'Complete a video upload',
+    description:
+      'Completes the multipart upload, checks the stored object against the declared size, moves the video from draft to processing and enqueues background processing (metadata + thumbnail).',
+  })
+  @ApiParam({
+    name: 'id',
+    format: 'uuid',
+    description: 'videoId from POST /videos/uploads',
+  })
+  @ApiResponse({
+    status: 202,
+    description: 'Upload completed; processing enqueued',
+    type: CompleteUploadResponseDto,
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'id is not a uuid',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Missing or invalid access token',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'VIDEO_NOT_FOUND — no such video in the caller channel',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 409,
+    description:
+      'INVALID_VIDEO_STATE — video is not a draft; UPLOAD_INCOMPLETE — no parts uploaded or size mismatch (the draft is removed)',
+    schema: errorSchema,
+  })
+  async completeUpload(
+    @CurrentUser() user: JwtPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<CompleteUploadResponseDto> {
+    return this.videoUploadsService.complete(user.sub, id);
+  }
+
+  @Delete(':id/uploads')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Cancel a video upload',
+    description:
+      'Aborts the in-progress multipart upload and deletes the draft video.',
+  })
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiResponse({
+    status: 204,
+    description: 'Upload cancelled and draft removed',
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'id is not a uuid',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Missing or invalid access token',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'VIDEO_NOT_FOUND — no such video in the caller channel',
+    schema: errorSchema,
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'INVALID_VIDEO_STATE — video is not a draft',
+    schema: errorSchema,
+  })
+  async abortUpload(
+    @CurrentUser() user: JwtPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<void> {
+    await this.videoUploadsService.abort(user.sub, id);
   }
 }

@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 6/13 completed
+**SIs:** 7/13 completed
 
 ### SI-03.1 — Infra: dependências, namespaces de configuração e variáveis de ambiente
 - **Status:** completed
@@ -57,9 +57,13 @@
   - Pre-existing ESLint `no-unsafe-argument` warnings in `src/channels/channels.service.spec.ts` (untouched) — out of scope.
 
 ### SI-03.7 — Endpoints POST /videos/:id/uploads/complete e DELETE /videos/:id/uploads
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 26 passing in `src/videos` (unit `video-uploads.service.spec.ts`, `videos.module.spec.ts`, integration `video-uploads.service.integration-spec.ts` against DB + MinIO + Redis); 13 passing e2e (`test/videos-upload-complete-abort.e2e-spec.ts` 7 new, `test/videos-upload-initiate.e2e-spec.ts` 6 regression); `tsc` + eslint OK
+- **Observations:**
+  - Added `StorageService.deleteObject(key)` (not listed in the SI) — needed by action 2 to remove the object when `HeadObject.ContentLength` ≠ declared size.
+  - `videos.module.spec.ts` now loads `queueConfig` and overrides the queue token with a stub (no Redis I/O in a unit spec), since `VideosModule` imports `QueueModule`.
+  - Fresh checkout had no `nestjs-project/.env` (gitignored); created from `.env.example`. `.env.example` line `MAIL_FROM="StreamTube" <noreply@streamtube.com>` is not shell-safe and breaks Docker Compose/dotenv parsing (the CLAUDE.md "Environment File Conventions" case) — local `.env` was fixed by quoting the whole value; fixing `.env.example` itself is a separate out-of-scope task.
+  - The earlier "Jest did not exit" was a side effect of setup failing without `.env`; with a valid `.env` all suites exit cleanly without `--forceExit`.
 
 ### SI-03.8 — MediaModule: wrapper de ffprobe/ffmpeg (metadados e thumbnail)
 - **Status:** pending
