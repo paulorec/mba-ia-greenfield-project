@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 10/13 completed
+**SIs:** 11/13 completed
 
 ### SI-03.1 — Infra: dependências, namespaces de configuração e variáveis de ambiente
 - **Status:** completed
@@ -95,9 +95,13 @@
   - The e2e seeds a minimal JPEG byte sequence in the bucket for the ready video's thumbnail. The test asserts the served `Content-Type: image/jpeg`. A real JPEG is already covered in SI-03.8/SI-03.9.
 
 ### SI-03.11 — Endpoints GET /videos/:publicId/stream e GET /videos/:publicId/download
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 11 new passing: unit `src/videos/videos.service.spec.ts` (9) and integration `src/videos/videos.service.integration-spec.ts` (+2, against MinIO: Range → 206, download → `attachment`). 5 new e2e in `test/videos-playback.e2e-spec.ts`. Regression green: all `src/videos` (51) and e2e videos-get, swagger. `tsc` + eslint OK.
+- **Observations:**
+  - The redirect uses `@Redirect()` with a dynamic `{ url, statusCode: 302 }` return plus `@Header('Cache-Control', 'no-store')`. That is one of the two options the plan offers. It avoids `@Res`, so Nest keeps handling the response and domain exceptions still go through `DomainExceptionFilter`.
+  - `attachmentDisposition()` is exported from `videos.service.ts`. Non-ASCII characters, `"` and `\` become `_` in the quoted fallback `filename`, and `filename*=UTF-8''…` is added only when the name is not plain printable ASCII (RFC 6266/5987, with `'()*` also percent-encoded).
+  - The shared 401/404/409 OpenAPI responses of both endpoints live in a local `PlaybackErrorResponses()` decorator built with `applyDecorators`.
+  - `videos.service.integration-spec.ts` now uses the real `StorageModule` on the test bucket instead of the `StorageService` stub from SI-03.10.
 
 ### SI-03.12 — Teste ponta a ponta do pipeline: upload → processamento → streaming
 - **Status:** pending

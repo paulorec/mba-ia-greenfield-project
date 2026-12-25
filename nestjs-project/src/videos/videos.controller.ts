@@ -1,13 +1,16 @@
 import {
+  applyDecorators,
   Body,
   Controller,
   Delete,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   Param,
   ParseUUIDPipe,
   Post,
+  Redirect,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -27,7 +30,7 @@ import { InitiateUploadDto } from './dto/initiate-upload.dto';
 import { InitiateUploadResponseDto } from './dto/initiate-upload-response.dto';
 import { VideoResponseDto } from './dto/video-response.dto';
 import { VideoUploadsService } from './video-uploads.service';
-import { VideosService } from './videos.service';
+import { type PlaybackMode, VideosService } from './videos.service';
 
 const errorSchema = { $ref: getSchemaPath(ApiErrorEnvelope) };
 
@@ -190,4 +193,80 @@ export class VideosController {
     );
     return this.videosService.toResponse(video);
   }
+
+  @Get(':publicId/stream')
+  @Redirect()
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary: 'Stream a video',
+    description:
+      'Redirects (302) to a short-lived presigned URL for inline playback. The storage answers Range requests with 206 Partial Content. Owner only, ready videos only.',
+  })
+  @ApiParam({ name: 'publicId', example: 'kq3G7xZr0aQ' })
+  @ApiResponse({
+    status: 302,
+    description:
+      'Location: presigned GET URL of the video (Content-Type = video mime type)',
+  })
+  @PlaybackErrorResponses()
+  async stream(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+  ): Promise<{ url: string; statusCode: number }> {
+    return this.playbackRedirect(user, publicId, 'stream');
+  }
+
+  @Get(':publicId/download')
+  @Redirect()
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary: 'Download a video',
+    description:
+      'Redirects (302) to a short-lived presigned URL that forces a download with the original file name. Owner only, ready videos only.',
+  })
+  @ApiParam({ name: 'publicId', example: 'kq3G7xZr0aQ' })
+  @ApiResponse({
+    status: 302,
+    description:
+      'Location: presigned GET URL with Content-Disposition: attachment; filename="<original filename>"',
+  })
+  @PlaybackErrorResponses()
+  async download(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+  ): Promise<{ url: string; statusCode: number }> {
+    return this.playbackRedirect(user, publicId, 'download');
+  }
+
+  private async playbackRedirect(
+    user: JwtPayload,
+    publicId: string,
+    mode: PlaybackMode,
+  ): Promise<{ url: string; statusCode: number }> {
+    const url = await this.videosService.getPlaybackUrl(
+      user.sub,
+      publicId,
+      mode,
+    );
+    return { url, statusCode: HttpStatus.FOUND };
+  }
+}
+
+function PlaybackErrorResponses(): MethodDecorator {
+  return applyDecorators(
+    ApiResponse({
+      status: 401,
+      description: 'Missing or invalid access token',
+      schema: errorSchema,
+    }),
+    ApiNotFoundResponse({
+      description: 'VIDEO_NOT_FOUND — no such public id in the caller channel',
+      schema: errorSchema,
+    }),
+    ApiResponse({
+      status: 409,
+      description: 'VIDEO_NOT_READY — video status is not ready',
+      schema: errorSchema,
+    }),
+  );
 }
