@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 9/13 completed
+**SIs:** 10/13 completed
 
 ### SI-03.1 — Infra: dependências, namespaces de configuração e variáveis de ambiente
 - **Status:** completed
@@ -87,9 +87,12 @@
   - The re-delivery idempotency test uses a distinct jobId to get past de-duplication, then asserts that `updated_at`, `processed_at` and the thumbnail ETag are unchanged.
 
 ### SI-03.10 — Endpoint GET /videos/:publicId (URL única + status e metadados)
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 6 new passing (unit `src/videos/dto/video-response.dto.spec.ts` 3, integration `src/videos/videos.service.integration-spec.ts` 3) + 5 new e2e (`test/videos-get.e2e-spec.ts`); regression green: all `src/videos` (40) and e2e videos-upload-initiate, videos-upload-complete-abort, swagger (24 e2e total); `tsc` + eslint OK
+- **Observations:**
+  - `toVideoResponse(video, presignThumbnail)` takes the presign as a callback, so the mapper stays a pure, unit-testable function. `VideosService.toResponse` binds it to `StorageService.presignGetObject` with the public client and `upload.playbackUrlTtlSeconds`. The plan's `PLAYBACK_URL_TTL_SECONDS` is the env key behind that config field, which already existed since SI-03.1.
+  - The ownership lookup now exists twice: `VideosService.findOwnedByPublicId` searches by public id, and `VideoUploadsService.findOwnedDraft` by id plus a draft check. A possible follow-up is to make `VideoUploadsService` reuse a `VideosService` owner lookup by id. That is out of scope here, because it would change SI-03.7 code.
+  - The e2e seeds a minimal JPEG byte sequence in the bucket for the ready video's thumbnail. The test asserts the served `Content-Type: image/jpeg`. A real JPEG is already covered in SI-03.8/SI-03.9.
 
 ### SI-03.11 — Endpoints GET /videos/:publicId/stream e GET /videos/:publicId/download
 - **Status:** pending

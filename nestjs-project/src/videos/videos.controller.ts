@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Delete,
+  Get,
   HttpCode,
   HttpStatus,
   Param,
@@ -10,6 +11,8 @@ import {
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiNotFoundResponse,
+  ApiOkResponse,
   ApiOperation,
   ApiParam,
   ApiResponse,
@@ -22,7 +25,9 @@ import { ApiErrorEnvelope } from '../common/openapi/api-error-envelope.dto';
 import { CompleteUploadResponseDto } from './dto/complete-upload-response.dto';
 import { InitiateUploadDto } from './dto/initiate-upload.dto';
 import { InitiateUploadResponseDto } from './dto/initiate-upload-response.dto';
+import { VideoResponseDto } from './dto/video-response.dto';
 import { VideoUploadsService } from './video-uploads.service';
+import { VideosService } from './videos.service';
 
 const errorSchema = { $ref: getSchemaPath(ApiErrorEnvelope) };
 
@@ -30,7 +35,10 @@ const errorSchema = { $ref: getSchemaPath(ApiErrorEnvelope) };
 @ApiBearerAuth('access-token')
 @Controller('videos')
 export class VideosController {
-  constructor(private readonly videoUploadsService: VideoUploadsService) {}
+  constructor(
+    private readonly videoUploadsService: VideoUploadsService,
+    private readonly videosService: VideosService,
+  ) {}
 
   @Post('uploads')
   @HttpCode(HttpStatus.CREATED)
@@ -153,5 +161,33 @@ export class VideosController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<void> {
     await this.videoUploadsService.abort(user.sub, id);
+  }
+
+  @Get(':publicId')
+  @ApiOperation({
+    summary: 'Get a video by its public id',
+    description:
+      'Unique video URL. Returns the processing status (draft → processing → ready | failed), the extracted metadata and a presigned thumbnail URL once processing produced one. Owner only.',
+  })
+  @ApiParam({ name: 'publicId', example: 'kq3G7xZr0aQ' })
+  @ApiOkResponse({ type: VideoResponseDto })
+  @ApiResponse({
+    status: 401,
+    description: 'Missing or invalid access token',
+    schema: errorSchema,
+  })
+  @ApiNotFoundResponse({
+    description: 'VIDEO_NOT_FOUND — no such public id in the caller channel',
+    schema: errorSchema,
+  })
+  async findOne(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+  ): Promise<VideoResponseDto> {
+    const video = await this.videosService.findOwnedByPublicId(
+      user.sub,
+      publicId,
+    );
+    return this.videosService.toResponse(video);
   }
 }
