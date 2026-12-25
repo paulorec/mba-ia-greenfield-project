@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 11/13 completed
+**SIs:** 12/13 completed
 
 ### SI-03.1 — Infra: dependências, namespaces de configuração e variáveis de ambiente
 - **Status:** completed
@@ -104,9 +104,12 @@
   - `videos.service.integration-spec.ts` now uses the real `StorageModule` on the test bucket instead of the `StorageService` stub from SI-03.10.
 
 ### SI-03.12 — Teste ponta a ponta do pipeline: upload → processamento → streaming
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 3 passing (`test/videos-pipeline.e2e-spec.ts`: 2-part upload → ready → thumbnail JPEG → stream 206 → download attachment; non-video → failed/SOURCE_UNREADABLE; 2 concurrent uploads → distinct publicIds, both ready); `tsc` + eslint OK
+- **Observations:**
+  - Added an optional `videoBitrate` to `src/test/video-fixture.ts`. It switches the encode to constant bitrate (`-b:v/-minrate/-maxrate/-bufsize` + `nal-hrd=cbr`), so a 3 s 640×360 fixture reliably lands between 5 and 10 MiB. That makes it 2 parts with `UPLOAD_PART_SIZE_BYTES` = 5 MiB (S3 minimum). The suite asserts that range, so a future ffmpeg change cannot silently make it a single part.
+  - The worker runs in-process via `NestFactory.createApplicationContext(WorkerModule)` after `bootstrapVideosApp()` has set the test bucket and queue prefix. The `video-worker` container keeps consuming the dev prefix `bull`, so it never takes test jobs.
+  - The suite restores `UPLOAD_PART_SIZE_BYTES` in `afterAll`.
 
 ### SI-03.13 — Documentação: guia de testes, OpenAPI exportado e CLAUDE.md com a seção de vídeos
 - **Status:** pending
