@@ -23,8 +23,22 @@ See `docs/diagrams/software-arch.mermaid` for the full diagram. Key containers:
 - **Video Worker** (FFmpeg) → consumes jobs from queue, processes videos, updates DB and storage
 - **Database** (PostgreSQL) → users, channels, videos, comments, likes
 - **Object Storage** (S3/MinIO) → video files and thumbnails
-- **Message Queue** (TBD) → video processing job queue
+- **Message Queue** (BullMQ + Redis) → video processing job queue
 - **Email Service** (SMTP) → account confirmation and password recovery
+
+## Videos
+
+Upload, processing and playback, implemented in Fase 03 (`nestjs-project/src/videos`, `storage`, `queue`, `media`, `worker`):
+
+- **Endpoints** (authenticated, owner only; a non-owner gets `404 VIDEO_NOT_FOUND`):
+  - `POST /videos/uploads` pre-registers a `draft` and returns presigned multipart part URLs. The client PUTs the parts **directly to storage**, so the API never receives video bytes (max `UPLOAD_MAX_SIZE_BYTES`, 10 GiB).
+  - `POST /videos/{id}/uploads/complete` → `202`, moves the video to `processing` and enqueues processing. `DELETE /videos/{id}/uploads` → `204` cancels a draft.
+  - `GET /videos/{publicId}` returns status, metadata and a thumbnail URL. `publicId` is the unique 11-character URL id.
+  - `GET /videos/{publicId}/stream` and `/download` → `302` to a short-lived presigned URL. Only `ready` videos; otherwise `409 VIDEO_NOT_READY`.
+- **Status lifecycle:** `draft → processing → ready | failed` (with `failure_reason`: `SOURCE_UNREADABLE`, `THUMBNAIL_FAILED` or `PROCESSING_FAILED`). Every transition is a conditional `UPDATE … WHERE status = …`.
+- **Queue:** BullMQ on Redis, queue `video-processing`, job `process-video` `{ videoId }`. It retries 3 times with exponential backoff; unrecoverable errors fail at once.
+- **Worker:** `video-worker` container (same codebase, entrypoint `src/worker.ts`). It runs ffprobe for metadata, ffmpeg for a JPEG thumbnail, stores the thumbnail and moves the video to `ready`, or to `failed`.
+- **Storage:** S3 API on MinIO (bucket `S3_BUCKET`). Server-side calls use the internal endpoint (`S3_ENDPOINT=http://minio:9000`). URLs given to clients are signed for the public endpoint (`S3_PUBLIC_ENDPOINT`), so their `Host` matches what the browser reaches.
 
 ## Docker Networking
 

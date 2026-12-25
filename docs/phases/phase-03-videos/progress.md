@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 12/13 completed
+**SIs:** 13/13 completed
 
 ### SI-03.1 — Infra: dependências, namespaces de configuração e variáveis de ambiente
 - **Status:** completed
@@ -112,6 +112,9 @@
   - The suite restores `UPLOAD_PART_SIZE_BYTES` in `afterAll`.
 
 ### SI-03.13 — Documentação: guia de testes, OpenAPI exportado e CLAUDE.md com a seção de vídeos
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** no tests (documentation). AC checks: `openapi.json` regenerated with all 6 video endpoints and their error responses; existing `src/openapi-export.integration-spec.ts` passes (9); every file, script and service cited in both CLAUDE.md exists (`compose.yaml` services `minio`/`redis`/`video-worker`, `src/worker.ts`, `worker:dev`/`worker:start`/`openapi:export`); no "TBD" or "local filesystem" left in the testing guide.
+- **Observations:**
+  - The testing guide's `artifacts/services.md` also said storage used a "local filesystem"/"local adapter" in two places outside the files named by the SI. Both lines were updated so the guide is consistent, which is what AC #4 requires.
+  - The Storage and Queue sections of `references/external-systems.md` were rewritten around the real helpers: `useTestBucket`, `emptyBucket`, `requestPresigned`, `createVideoFixture`, `useTestQueuePrefix`, `obliterateQueue`, and the in-process worker pattern.
+
